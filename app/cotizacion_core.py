@@ -324,6 +324,50 @@ def _alcance(doc, activities, size=9.5):
             _add_run(p, texto, bold=texto.endswith(':'), size=size, color=RGBColor(0x2A, 0x2A, 0x2A))
 
 
+TRANSFERENCIA_INTERNACIONAL = {
+    "es": ("Datos para transferencias internacionales", [
+        ("Banco", "Banco Internacional del Perú (INTERBANK)"),
+        ("Código SWIFT", "BINPPEPL"),
+        ("Dirección del banco", "Carlos Villarán 140, Santa Catalina, La Victoria, Lima, Perú"),
+        ("Número de cuenta (US$)", "300-3005300740"),
+        ("Titular de la cuenta", "GTO PERU S.A.C."),
+        ("Dirección fiscal de la sociedad", "Cal. Germán Schreiber Nº 276, Int. T301, Urb. Santa Ana (entre los bloques 1 y 2 "
+                                            "de Canaval y Moreyra), San Isidro, Lima, Perú"),
+    ]),
+    "en": ("International wire transfer details", [
+        ("Bank", "Banco Internacional del Perú (INTERBANK)"),
+        ("SWIFT code", "BINPPEPL"),
+        ("Bank address", "Carlos Villarán 140, Santa Catalina, La Victoria, Lima, Peru"),
+        ("Account number (US$)", "300-3005300740"),
+        ("Account holder", "GTO PERU S.A.C."),
+        ("Company registered address", "Cal. Germán Schreiber Nº 276, Int. T301, Urb. Santa Ana (between blocks 1 and 2 "
+                                       "of Canaval y Moreyra), San Isidro, Lima, Peru"),
+    ]),
+}
+
+
+def _transferencia_internacional(doc, lang="es"):
+    """Bloque con los datos bancarios para pagos desde el exterior (SWIFT).
+    Se usa solo en cotizaciones de exportación (operación no gravada)."""
+    titulo, filas = TRANSFERENCIA_INTERNACIONAL[lang]
+    _spacer(doc, SECTION_GAP)
+    hp = doc.add_paragraph()
+    hp.paragraph_format.space_after = Pt(4)
+    hp.paragraph_format.keep_with_next = True
+    _add_run(hp, titulo, bold=True, size=9.5, color=GREEN_DARK)
+    tbl = doc.add_table(rows=len(filas), cols=2)
+    tbl.alignment = WD_TABLE_ALIGNMENT.CENTER
+    _set_col_widths(tbl, [5.0, 13.0])
+    for k, (etiqueta, valor) in enumerate(filas):
+        fill = "FFFFFF" if k % 2 else GRAY_LIGHT_HEX
+        for celda in tbl.rows[k].cells:
+            _set_cell_shading(celda, fill)
+            _set_cell_borders(celda, color=BORDER_GRAY_HEX, sz=4)
+            _set_cell_margins(celda, top=50, bottom=50, left=100, right=100)
+        _cell_text(tbl.rows[k].cells[0], etiqueta, bold=True, size=9, color=GREEN_DARK)
+        _cell_text(tbl.rows[k].cells[1], valor, size=9)
+
+
 def _section_bar(doc, title):
     table = doc.add_table(rows=1, cols=1)
     _remove_table_borders(table)
@@ -673,6 +717,10 @@ def generar_cotizacion(
         _cell_text(row.cells[1], m, size=9)
         _cell_text(row.cells[2], cc, size=9)
         _cell_text(row.cells[3], cci, size=9)
+
+    # Solo en exportaciones (sin IGV): datos para transferencias desde el exterior
+    if not operacion_gravada:
+        _transferencia_internacional(doc, 'es')
 
     _spacer(doc, SECTION_GAP)
     warn_tbl = doc.add_table(rows=1, cols=1)
@@ -1104,6 +1152,10 @@ def generar_cotizacion_en(
         _cell_text(row.cells[1], _MONEDA_LETRAS_EN.get((m or "").strip().upper(), m), size=9)
         _cell_text(row.cells[2], cc, size=9)
         _cell_text(row.cells[3], cci, size=9)
+
+    # Only for exports (no VAT): details for wire transfers from abroad
+    if not operacion_gravada:
+        _transferencia_internacional(doc, 'en')
 
     _spacer(doc, SECTION_GAP)
     warn_tbl = doc.add_table(rows=1, cols=1)
