@@ -287,7 +287,9 @@ def _bullet(doc, text, bold_prefix=None, size=9.5, color=GRAY_TEXT):
     p = doc.add_paragraph(style='List Bullet')
     p.alignment = WD_ALIGN_PARAGRAPH.JUSTIFY
     p.paragraph_format.space_after = Pt(3)
-    p.paragraph_format.left_indent = Cm(0.5)
+    # viñeta alineada con el texto del título de la sección (no fuera de la barra)
+    p.paragraph_format.left_indent = Cm(0.85)
+    p.paragraph_format.first_line_indent = Cm(-0.45)
     if bold_prefix:
         _add_run(p, bold_prefix, bold=True, size=size, color=RGBColor(0x2A, 0x2A, 0x2A))
     _add_run(p, text, size=size, color=color)
@@ -337,6 +339,7 @@ def _alcance(doc, activities, size=9.5):
             p.paragraph_format.space_before = Pt(4)
             p.paragraph_format.space_after = Pt(2)
             p.paragraph_format.keep_with_next = texto.endswith(':')
+            p.paragraph_format.left_indent = Cm(0.26)
             _add_run(p, texto, bold=texto.endswith(':'), size=size, color=RGBColor(0x2A, 0x2A, 0x2A))
 
 
@@ -385,20 +388,31 @@ def _transferencia_internacional(doc, lang="es"):
 
 
 def _section_bar(doc, title):
-    table = doc.add_table(rows=1, cols=1)
-    _remove_table_borders(table)
-    table.alignment = WD_TABLE_ALIGNMENT.CENTER
-    _set_col_widths(table, [18.0])
-    cell = table.cell(0, 0)
-    _set_cell_shading(cell, BRAND_GREEN_HEX)
-    p = cell.paragraphs[0]
+    """Barra verde de título de sección. Es un párrafo sombreado (no una tabla)
+    para que nunca quede sola al final de una página: se mantiene con el
+    contenido que le sigue."""
+    p = doc.add_paragraph()
     p.alignment = WD_ALIGN_PARAGRAPH.LEFT
-    p.paragraph_format.space_before = Pt(3)
-    p.paragraph_format.space_after = Pt(3)
+    pf = p.paragraph_format
+    pf.space_before = Pt(0)
+    pf.space_after = Pt(0)
+    pf.left_indent = Cm(0.26)
+    pf.right_indent = Cm(0.26)
+    pf.keep_with_next = True
+    pPr = p._p.get_or_add_pPr()
+    bdr = OxmlElement('w:pBdr')
+    for lado, esp in (('top', '4'), ('left', '7'), ('bottom', '4'), ('right', '7')):
+        e = OxmlElement('w:' + lado)
+        e.set(qn('w:val'), 'single'); e.set(qn('w:sz'), '6')
+        e.set(qn('w:space'), esp); e.set(qn('w:color'), BRAND_GREEN_HEX)
+        bdr.append(e)
+    pPr.append(bdr)
+    shd = OxmlElement('w:shd')
+    shd.set(qn('w:val'), 'clear'); shd.set(qn('w:color'), 'auto'); shd.set(qn('w:fill'), BRAND_GREEN_HEX)
+    pPr.append(shd)
     _add_run(p, title, bold=True, size=10.5, color=WHITE, caps=True, spacing=15)
-    _set_cell_margins(cell, top=60, bottom=60, left=150, right=150)
-    _spacer(doc, TITLE_GAP)
-    return table
+    _spacer(doc, TITLE_GAP).paragraph_format.keep_with_next = True
+    return p
 
 
 def _add_page_number_field(paragraph):
@@ -730,10 +744,10 @@ def generar_cotizacion(
             _set_cell_shading(c, fill)
             _set_cell_borders(c, color=BORDER_GRAY_HEX, sz=4)
             _set_cell_margins(c, top=50, bottom=50, left=100, right=100)
-        _cell_text(row.cells[0], b, size=9)
-        _cell_text(row.cells[1], m, size=9)
-        _cell_text(row.cells[2], cc, size=9)
-        _cell_text(row.cells[3], cci, size=9)
+        _cell_text(row.cells[0], b, align=WD_ALIGN_PARAGRAPH.CENTER, size=9)
+        _cell_text(row.cells[1], m, align=WD_ALIGN_PARAGRAPH.CENTER, size=9)
+        _cell_text(row.cells[2], cc, align=WD_ALIGN_PARAGRAPH.CENTER, size=9)
+        _cell_text(row.cells[3], cci, align=WD_ALIGN_PARAGRAPH.CENTER, size=9)
 
     # Solo en exportaciones (sin IGV): datos para transferencias desde el exterior
     if not operacion_gravada:
@@ -1166,10 +1180,10 @@ def generar_cotizacion_en(
             _set_cell_shading(c, fill)
             _set_cell_borders(c, color=BORDER_GRAY_HEX, sz=4)
             _set_cell_margins(c, top=50, bottom=50, left=100, right=100)
-        _cell_text(row.cells[0], b, size=9)
-        _cell_text(row.cells[1], _MONEDA_LETRAS_EN.get((m or "").strip().upper(), m), size=9)
-        _cell_text(row.cells[2], cc, size=9)
-        _cell_text(row.cells[3], cci, size=9)
+        _cell_text(row.cells[0], b, align=WD_ALIGN_PARAGRAPH.CENTER, size=9)
+        _cell_text(row.cells[1], _MONEDA_LETRAS_EN.get((m or "").strip().upper(), m), align=WD_ALIGN_PARAGRAPH.CENTER, size=9)
+        _cell_text(row.cells[2], cc, align=WD_ALIGN_PARAGRAPH.CENTER, size=9)
+        _cell_text(row.cells[3], cci, align=WD_ALIGN_PARAGRAPH.CENTER, size=9)
 
     # Only for exports (no VAT): details for wire transfers from abroad
     if not operacion_gravada:
