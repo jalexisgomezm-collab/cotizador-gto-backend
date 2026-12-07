@@ -301,6 +301,22 @@ def _es_vineta(texto):
     return (texto or '').lstrip()[:1] in _MARCAS_VINETA
 
 
+CARGO_EN = {"gerente comercial": "Sales Manager", "asesor comercial": "Sales representative"}
+
+
+def _es_venta(tipo) -> bool:
+    return str(tipo or "").strip().lower() == "venta"
+
+
+def _cargo_asesor(asesor, lang="es") -> str:
+    cargo = str((asesor or {}).get("cargo") or "").strip()
+    if not cargo:
+        return "Asesor comercial" if lang == "es" else "Sales representative"
+    if lang == "en":
+        return CARGO_EN.get(cargo.lower(), cargo)
+    return cargo[:1].upper() + cargo[1:].lower()
+
+
 def _alcance(doc, activities, size=9.5):
     """Alcance del servicio.
     - Las líneas que empiezan con guion (o •, *) se muestran como viñeta.
@@ -420,6 +436,7 @@ def generar_cotizacion(
     operacion_gravada: bool = True,
     activities: Optional[List[str]] = None,
     condiciones: Optional[Dict[str, str]] = None,
+    tipo: str = "servicio",
     cuentas_bancarias: Optional[List[tuple]] = None,
     garantia_texto: Optional[str] = None,
     garantia_exclusiones: Optional[List[str]] = None,
@@ -536,7 +553,7 @@ def generar_cotizacion(
         ("Razón social", cliente.get("razon_social", "-"), "Fecha de emisión", fecha_emision),
         ("Dirección", cliente.get("direccion", "-"), "Fecha de vencimiento", fecha_vencimiento),
         ("Contacto", cliente.get("contacto", "-"), "Referencia", referencia or "-"),
-        ("Teléfono", cliente.get("telefono", "-"), "Asesor comercial", asesor["nombre"]),
+        ("Teléfono", cliente.get("telefono", "-"), _cargo_asesor(asesor, "es"), asesor["nombre"]),
         ("Correo", cliente.get("correo", "-"), "Celular / correo asesor",
          f"{asesor['celular']} / {asesor['correo']}"),
     ]
@@ -639,21 +656,21 @@ def generar_cotizacion(
     if not operacion_gravada:
         igv_note_p = doc.add_paragraph()
         igv_note_p.paragraph_format.space_after = Pt(2)
-        _add_run(igv_note_p, "Operación no gravada con IGV — exportación de servicios "
-                              "(Art. 33° de la Ley del IGV).", italic=True, size=8, color=GRAY_TEXT)
+        _add_run(igv_note_p, "Operación no gravada con IGV — exportación de " + ("bienes " if _es_venta(tipo) else "servicios ")
+                              + "(Art. 33° de la Ley del IGV).", italic=True, size=8, color=GRAY_TEXT)
 
     _spacer(doc, SECTION_GAP)
 
     # ---------------- Alcance del servicio (condicional) ----------------
     if activities:
-        _section_bar(doc, "Alcance del servicio")
+        _section_bar(doc, "Observaciones" if _es_venta(tipo) else "Alcance del servicio")
         _alcance(doc, activities, size=9.5)
         _spacer(doc, SECTION_GAP)
 
     # ---------------- Condiciones comerciales ----------------
     _section_bar(doc, "Condiciones comerciales")
     _bullet(doc, cond["forma_pago"], "Forma de pago: ")
-    _bullet(doc, cond["lugar_entrega"], "Lugar de recojo y entrega: ")
+    _bullet(doc, cond["lugar_entrega"], "Lugar de entrega: " if _es_venta(tipo) else "Lugar de recojo y entrega: ")
     _bullet(doc, cond["plazo_entrega"], "Plazo de entrega: ")
     _bullet(doc, cond["garantia"], "Garantía: ")
     _bullet(doc, cond["validez"], "Validez de la cotización: ")
@@ -693,7 +710,7 @@ def generar_cotizacion(
     _bullet(doc, empresa["correo"], "Consultas técnicas y comerciales: ")
     _bullet(doc, empresa["correo_facturacion"], "Facturación y cambios: ")
     _bullet(doc, "GTO se compromete a informar al cliente cualquier situación que afecte el plazo de "
-                 "entrega del servicio.")
+                 + ("entrega del pedido." if _es_venta(tipo) else "entrega del servicio."))
     _spacer(doc, SECTION_GAP)
 
     # ---------------- Medios de pago ----------------
@@ -868,6 +885,7 @@ def generar_cotizacion_en(
     operacion_gravada: bool = True,
     activities: Optional[List[str]] = None,
     condiciones: Optional[Dict[str, str]] = None,
+    tipo: str = "servicio",
     cuentas_bancarias: Optional[List[tuple]] = None,
     garantia_texto: Optional[str] = None,
     garantia_exclusiones: Optional[List[str]] = None,
@@ -971,7 +989,7 @@ def generar_cotizacion_en(
         ("Company name", cliente.get("razon_social", "-"), "Issue date", fecha_emision),
         ("Address", cliente.get("direccion", "-"), "Valid until", fecha_vencimiento),
         ("Contact", cliente.get("contacto", "-"), "Reference", referencia or "-"),
-        ("Phone", cliente.get("telefono", "-"), "Sales representative", asesor["nombre"]),
+        ("Phone", cliente.get("telefono", "-"), _cargo_asesor(asesor, "en"), asesor["nombre"]),
         ("Email", cliente.get("correo", "-"), "Rep. phone / email",
          f"{asesor['celular']} / {asesor['correo']}"),
     ]
@@ -1074,21 +1092,21 @@ def generar_cotizacion_en(
     if not operacion_gravada:
         igv_note_p = doc.add_paragraph()
         igv_note_p.paragraph_format.space_after = Pt(2)
-        _add_run(igv_note_p, "Transaction not subject to VAT (IGV) — export of services "
-                              "(Article 33 of the Peruvian VAT Law).", italic=True, size=8, color=GRAY_TEXT)
+        _add_run(igv_note_p, "Transaction not subject to VAT (IGV) — export of " + ("goods " if _es_venta(tipo) else "services ")
+                              + "(Article 33 of the Peruvian VAT Law).", italic=True, size=8, color=GRAY_TEXT)
 
     _spacer(doc, SECTION_GAP)
 
     # ---------------- Scope of service (optional) ----------------
     if activities:
-        _section_bar(doc, "Scope of service")
+        _section_bar(doc, "Remarks" if _es_venta(tipo) else "Scope of service")
         _alcance(doc, activities, size=9.5)
         _spacer(doc, SECTION_GAP)
 
     # ---------------- Commercial terms ----------------
     _section_bar(doc, "Commercial terms")
     _bullet(doc, cond["forma_pago"], "Payment terms: ")
-    _bullet(doc, cond["lugar_entrega"], "Pickup / delivery location: ")
+    _bullet(doc, cond["lugar_entrega"], "Delivery location: " if _es_venta(tipo) else "Pickup / delivery location: ")
     _bullet(doc, cond["plazo_entrega"], "Delivery time: ")
     _bullet(doc, cond["garantia"], "Warranty: ")
     _bullet(doc, cond["validez"], "Quote validity: ")
@@ -1128,7 +1146,7 @@ def generar_cotizacion_en(
     _bullet(doc, empresa["correo"], "Technical and sales inquiries: ")
     _bullet(doc, empresa["correo_facturacion"], "Invoicing and changes: ")
     _bullet(doc, "GTO commits to informing the client of any situation that may affect the "
-                 "service delivery time.")
+                 + ("order delivery time." if _es_venta(tipo) else "service delivery time."))
     _spacer(doc, SECTION_GAP)
 
     # ---------------- Payment methods ----------------
