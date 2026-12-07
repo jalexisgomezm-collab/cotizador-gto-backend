@@ -93,6 +93,7 @@ class CotizacionIn(BaseModel):
     igv_pct: int = 18
     activities: Optional[List[str]] = None
     condiciones: Optional[dict] = None
+    tipo: str = "servicio"                # "servicio" o "venta"
     asesor_id: Optional[str] = None       # uuid del perfil elegido (o del usuario autenticado)
     asesor_nombre: Optional[str] = None   # si viene escrito a mano, tiene prioridad sobre asesor_id
     asesor_celular: Optional[str] = None
@@ -110,6 +111,25 @@ class CotizacionOut(BaseModel):
     subtotal: float
     igv: float
     total: float
+
+
+def perfil_asesor(sb: Client, asesor_id: str) -> Optional[dict]:
+    """Datos impresos del asesor, incluido su cargo en la cotización
+    (p. ej. "Gerente Comercial" o "Asesor Comercial")."""
+    for campos in ("nombre, celular, correo, cargo_documento", "nombre, celular, correo"):
+        try:
+            res = sb.table("profiles").select(campos).eq("id", asesor_id).maybe_single().execute()
+        except Exception:
+            continue
+        if res and res.data:
+            return {
+                "nombre": res.data.get("nombre") or "-",
+                "celular": res.data.get("celular") or "-",
+                "correo": res.data.get("correo") or "-",
+                "cargo": res.data.get("cargo_documento") or "Asesor Comercial",
+            }
+        return None
+    return None
 
 
 def resolver_asesor(sb: Client, payload: "CotizacionIn") -> Optional[dict]:
@@ -130,22 +150,7 @@ def resolver_asesor(sb: Client, payload: "CotizacionIn") -> Optional[dict]:
             "correo": (payload.asesor_correo or "").strip() or "-",
         }
     elif payload.asesor_id:
-        try:
-            perfil_res = (
-                sb.table("profiles")
-                .select("nombre, celular, correo")
-                .eq("id", payload.asesor_id)
-                .maybe_single()
-                .execute()
-            )
-            if perfil_res.data:
-                asesor_dict = {
-                    "nombre": perfil_res.data.get("nombre") or "-",
-                    "celular": perfil_res.data.get("celular") or "-",
-                    "correo": perfil_res.data.get("correo") or "-",
-                }
-        except Exception:
-            asesor_dict = None
+        asesor_dict = perfil_asesor(sb, payload.asesor_id)
 
     if payload.asesor_id and asesor_dict:
         try:
@@ -354,6 +359,7 @@ def crear_cotizacion(payload: CotizacionIn, authorization: Optional[str] = Heade
                     igv_pct=payload.igv_pct,
                     activities=payload.activities,
                     condiciones=payload.condiciones,
+                    tipo=payload.tipo,
                 )
             except Exception as exc:
                 raise HTTPException(status_code=500, detail=f"Error generando el Word: {exc}")
@@ -398,6 +404,7 @@ def crear_cotizacion(payload: CotizacionIn, authorization: Optional[str] = Heade
             "total": total,
             "activities": payload.activities,
             "condiciones": payload.condiciones,
+            "tipo": payload.tipo,
             "docx_url": docx_url,
             "pdf_url": pdf_url,
         }).execute()
@@ -724,6 +731,7 @@ def editar_cotizacion(
                 igv_pct=payload.igv_pct,
                 activities=payload.activities,
                 condiciones=payload.condiciones,
+                tipo=payload.tipo,
             )
         except Exception as exc:
             raise HTTPException(status_code=500, detail=f"Error generando el Word: {exc}")
@@ -773,6 +781,7 @@ def editar_cotizacion(
         "total": total,
         "activities": payload.activities,
         "condiciones": payload.condiciones,
+        "tipo": payload.tipo,
         "docx_url": docx_url,
         "pdf_url": pdf_url,
         "estado": "generada",
@@ -847,24 +856,7 @@ def descargar_cotizacion_ingles(
     if not items_data:
         raise HTTPException(status_code=400, detail="Esta cotización no tiene ítems.")
 
-    asesor_dict = None
-    if row.get("asesor_id"):
-        try:
-            perfil_res = (
-                sb.table("profiles")
-                .select("nombre, celular, correo")
-                .eq("id", row["asesor_id"])
-                .maybe_single()
-                .execute()
-            )
-            if perfil_res.data:
-                asesor_dict = {
-                    "nombre": perfil_res.data.get("nombre") or "-",
-                    "celular": perfil_res.data.get("celular") or "-",
-                    "correo": perfil_res.data.get("correo") or "-",
-                }
-        except Exception:
-            asesor_dict = None
+    asesor_dict = perfil_asesor(sb, row["asesor_id"]) if row.get("asesor_id") else None
 
     cliente_dict = row.get("clientes") or {}
     activities = row.get("activities") or None
@@ -901,6 +893,7 @@ def descargar_cotizacion_ingles(
                 igv_pct=row.get("igv_pct", 18),
                 activities=activities,
                 condiciones=condiciones_es,
+                tipo=row.get("tipo") or "servicio",
             )
         except Exception as exc:
             raise HTTPException(status_code=500, detail=f"Error generando el Word en inglés: {exc}")
